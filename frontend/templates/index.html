@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>Disaster Risk Checker</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+        }
+
+        #map {
+            height: 400px;
+            margin-top: 20px;
+        }
+
+        input,
+        select {
+            padding: 8px;
+            margin: 5px;
+            width: 200px;
+        }
+
+        button {
+            padding: 8px 12px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background-color: #0056b3;
+        }
+
+        #result {
+            margin-top: 20px;
+            font-size: 1.1em;
+            white-space: pre-line;
+            background-color: #f9f9f9;
+            padding: 15px;
+            border-radius: 5px;
+            border: 1px solid #ddd;
+        }
+
+        ul {
+            margin-top: 5px;
+        }
+
+        ul li {
+            margin-bottom: 5px;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>Disaster Risk Checker</h1>
+
+    <input type="number" id="latitude" placeholder="Latitude" step="any" />
+    <input type="number" id="longitude" placeholder="Longitude" step="any" />
+
+    <label for="model_type">Model Type:</label>
+    <select id="model_type">
+        <option value="ml">Machine Learning</option>
+        <option value="dl">Deep Learning</option>
+    </select>
+
+    <label for="model_name">Model Name:</label>
+    <select id="model_name">
+        <optgroup label="ML Models">
+            <option value="bagging">Bagging</option>
+            <option value="boosting">Boosting</option>
+            <option value="voting">Voting</option>
+            <option value="combined_ml">Combined ML</option>
+        </optgroup>
+        <optgroup label="DL Models">
+            <option value="gru">GRU</option>
+            <option value="lstm">LSTM</option>
+            <option value="cnn">CNN</option>
+            <option value="combined_dl">Combined DL</option>
+        </optgroup>
+    </select>
+
+    <button onclick="checkRisk()">Check Risk</button>
+
+    <div id="result">
+        Enter latitude, longitude, select model, and click "Check Risk".
+    </div>
+
+    <div id="map"></div>
+
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+    <script>
+        var map = L.map('map').setView([20, 0], 2);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors'
+        }).addTo(map);
+
+        var marker = null;
+
+        function checkRisk() {
+            var lat = document.getElementById('latitude').value;
+            var lon = document.getElementById('longitude').value;
+            var model_type = document.getElementById('model_type').value;
+            var model_name = document.getElementById('model_name').value;
+
+            fetch(`/predict?lat=${lat}&lon=${lon}&model_type=${model_type}&model_name=${model_name}`)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.error) {
+                        document.getElementById('result').innerText = 'Error: ' + data.error;
+                    } else {
+                        let reasonText = `${data.message}\n\nNearest Historical Segments:\n`;
+                        data.reason_info.forEach((item, index) => {
+                            reasonText += `${index + 1}. City: ${item.city_name}, Admin Ward: ${item.admin_ward}\n` +
+                                `   Distance: ${item.distance_km} km, Rainfall: ${item.historical_rainfall_mm_hr} mm/hr, Past Risk: ${item.risk_label}\n`;
+                        });
+
+                        let actionsText = `\nPreparedness Actions:\n`;
+                        data.preparedness_actions.forEach((action, index) => {
+                            actionsText += `- ${action}\n`;
+                        });
+
+                        document.getElementById('result').innerText =
+                            `Predicted Risk Level: ${data.risk_level}\n\n${reasonText}${actionsText}`;
+
+                        var latNum = parseFloat(lat);
+                        var lonNum = parseFloat(lon);
+
+                        if (!isNaN(latNum) && !isNaN(lonNum)) {
+                            if (marker) {
+                                map.removeLayer(marker);
+                            }
+                            marker = L.marker([latNum, lonNum]).addTo(map);
+                            map.setView([latNum, lonNum], 10);
+                        }
+                    }
+                })
+                .catch(err => {
+                    console.error('Fetch error:', err);
+                    document.getElementById('result').innerText = 'Error fetching risk data';
+                });
+        }
+    </script>
+</body>
+
+</html>
